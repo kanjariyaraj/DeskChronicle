@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deskchronicle"
+version = "0.1.0.dev0"
+description = "Local-first Linux desktop state, versioning, and recovery platform."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "Kanzariya Raj" }]
+keywords = ["linux", "desktop", "backup", "recovery", "dotfiles", "dconf", "snapshots"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: System :: Archiving :: Backup",
+    "Topic :: Desktop Environment",
+]
+# Core engine and CLI intentionally require zero third-party dependencies.
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+gui = [
+    "PyGObject>=3.46",
+]
+
+[project.scripts]
+deskchronicle = "deskchronicle.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/kanjariyaraj/DeskChronicle"
+Repository = "https://github.com/kanjariyaraj/DeskChronicle"
+Issues = "https://github.com/kanjariyaraj/DeskChronicle/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "S", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["deskchronicle"]
+mypy_path = "src"
