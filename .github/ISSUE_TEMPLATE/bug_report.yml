@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a bug, crash, or unsafe behavior in DeskChronicle
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Distribution, DE, and session type
+      placeholder: "e.g., CachyOS, GNOME Shell 51.2, Wayland, x86_64"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Do NOT paste private tokens, keys, or personal desktop dumps.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Command output / error
+      render: text
