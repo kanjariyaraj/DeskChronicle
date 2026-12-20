@@ -21,15 +21,18 @@ Status labels: `planned` | `in progress` | `implemented` | `tested` | `experimen
 | GNOME adapter (`adapters/gnome.py`) | tested (mock runner) | `dconf` dump/load via safe runner; live VM restore not yet tested |
 | Restore transaction engine (`application/`) | tested (temp home / mock) | Plan, checkpoint, stage, apply, verify, rollback of applied components |
 | CLI (`cli/`) | tested | `detect`, `capabilities`, `snapshot`, `diff`, `restore`, `recover`, `storage` |
-| Portable `.dstate` archive export/import | planned | Specification documented; implementation next milestone |
-| Git-backed history engine | planned | Designed as optional layer for text/manifests only |
-| KDE Plasma 6 adapter | planned | Research documented; no fixtures/tests yet |
-| Xfce adapter | planned | Research documented; `xfconf-query` not installed locally |
-| Cinnamon / Hyprland / Sway / Niri adapters | planned | Require fixtures and real test environments |
-| GTK4 / Libadwaita GUI | planned | Architecture selected (ADR-0002); CLI-first for safety verification |
-| Cross-DE migration engine | planned | Future phase after ≥2 stable adapters exist |
-| Snapper / Timeshift read-only bridge | planned | `snapper` detected on dev host; read-only awareness planned |
-| Packaging (Arch / deb / rpm / Flatpak) | planned | Flatpak sandbox limitations documented |
+| Portable `.dstate` archive export/import | tested (temp + security tests) | Deterministic `.tar.gz`, link/traversal/script/bomb/hash guards |
+| Git-backed history engine | tested (local temp repo) | Text + manifest only; no binaries; never pushes |
+| Retention pruning (`storage prune`) | tested (dry-run + apply) | Protects `pinned` tag; deletes orphan blobs only |
+| Live desktop drift (`drift`) | tested (temp home) | Ephemeral read-only capture vs saved snapshot |
+| KDE Plasma 6 adapter (`adapters/kde.py`) | experimental (temp tests) | Warns about live-session `.rc` overwrite; VM test pending |
+| Xfce adapter (`adapters/xfce.py`) | experimental (temp tests) | Allowlisted XML; `xfconf-query` replay planned; VM pending |
+| Hyprland/Sway/Niri/i3/Cinnamon adapters | experimental | Allowlisted config files; Hyprland temp-tested; VM pending |
+| GTK4 / Libadwaita GUI (`gui/app.py`) | experimental (import check) | Thin client over `DeskChronicleService`; visual session test pending |
+| Cross-DE migration preview (`migration.py`) | tested (unit) | Read-only semantic hints with confidence levels |
+| Snapper / Timeshift read-only bridge | tested (`system-snapshots`) | Detects `/usr/bin/snapper`; never runs sudo/rollback |
+| Packaging (`packaging/`) | template (unbuilt) | Arch `PKGBUILD` and `.desktop` launcher; clean build test pending |
+| Disposable GNOME VM script (`scripts/verify_gnome_vm.sh`) | ready (not yet run) | Requires `--i-am-in-a-disposable-vm` inside a real VM |
 
 ## Verified Compatibility
 

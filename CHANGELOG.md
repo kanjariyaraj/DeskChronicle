@@ -19,3 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - CLI (`deskchronicle`) supporting `detect`, `capabilities`, `snapshot`, `diff`, `restore`, `recover`, and `storage check` with human-readable and `--json` output modes.
 - Unit, adapter, integration, and security test suite runnable offline with `python3 -m unittest`.
 - GitHub community templates and CI workflow.
+- Phase 3: Portable `.dstate` profile export, inspect, and import (`deskchronicle profile`) with strict archive security guards (no links, no scripts, no traversal, duplicate/size/ratio limits, SHA-256 verification).
+- Phase 4: Optional local-only Git text/manifest history mirror (`history sync-git`), dry-run-first retention pruning (`storage prune`), and read-only live drift detection (`drift`).
+- Phase 5: Experimental KDE Plasma 6 (with active-session overwrite warning), Xfce (`xfconf` XML), Hyprland, Sway, Niri, i3, and Cinnamon adapters.
+- Phase 6: Optional GTK4 + Libadwaita GUI thin client (`deskchronicle-gui` / `deskchronicle.gui.app`) wired to `DeskChronicleService`.
+- Phase 7: Rule-based cross-DE migration preview (`migrate preview`), read-only Snapper/Timeshift awareness (`system-snapshots`), Arch `PKGBUILD` & `.desktop` packaging templates, and Phase 2 disposable GNOME VM verification script (`scripts/verify_gnome_vm.sh`).

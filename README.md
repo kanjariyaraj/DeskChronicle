@@ -16,7 +16,7 @@ Local-first Linux desktop state management with content-addressed snapshots, rea
 
 </div>
 
-> **Early Development Notice (`0.1.0-dev`):** Core engine, detection, snapshot capture, diffing, and the transactional restore engine are implemented and tested against temporary home directories and mocked desktop tools (`19/19` automated tests passing). **Live disposable-VM restore verification on a real GNOME session is still pending.** Do not rely on DeskChronicle as your only backup for irreplaceable configurations yet.
+> **Early Development Notice (`0.1.0-dev`):** Core engine, detection, snapshots, diffs, transactional restores, portable `.dstate` profiles, optional local Git history, retention pruning, live drift checks, KDE/Xfce/WM adapters, GTK4/Libadwaita GUI shell, cross-DE migration previews, and read-only Snapper/Timeshift awareness are implemented (`25/25` automated tests passing). **Live disposable-VM restore verification and visual GUI testing are still pending.** Do not rely on DeskChronicle as your only backup for irreplaceable configurations yet.
 
 ---
 
@@ -224,11 +224,47 @@ PYTHONPATH=src python3 -m deskchronicle recover <transaction_id>
 
 ---
 
-### 7. Verify Local Store Integrity
+### 7. Verify Local Store Integrity & Retention Pruning
 
 ```bash
 # Re-hash every stored content object and check all snapshot manifests
 PYTHONPATH=src python3 -m deskchronicle storage check
+
+# Preview retention pruning (dry-run by default; keeps pinned snapshots)
+PYTHONPATH=src python3 -m deskchronicle storage prune --keep-last 10 --keep-tag pinned
+
+# Apply pruning after reviewing the dry-run report
+PYTHONPATH=src python3 -m deskchronicle storage prune --keep-last 10 --keep-tag pinned --apply
+```
+
+### 8. Portable Profiles (`.dstate`), Drift, Git History & Migration Preview
+
+```bash
+# Export, inspect, and safely import a script-free .dstate profile
+PYTHONPATH=src python3 -m deskchronicle profile export <snapshot_id> --output my-setup.dstate --license MIT
+PYTHONPATH=src python3 -m deskchronicle profile inspect my-setup.dstate
+PYTHONPATH=src python3 -m deskchronicle profile import my-setup.dstate
+
+# Read-only live desktop drift check against a saved snapshot
+PYTHONPATH=src python3 -m deskchronicle drift <snapshot_id>
+
+# Optional local-only Git mirror of manifest + text configs (no binaries, no push)
+PYTHONPATH=src python3 -m deskchronicle history sync-git <snapshot_id> --repo ~/deskchronicle-history
+
+# Read-only cross-DE migration preview with confidence ratings
+PYTHONPATH=src python3 -m deskchronicle migrate preview <snapshot_id> --target kde
+
+# Read-only host Snapper / Timeshift awareness
+PYTHONPATH=src python3 -m deskchronicle system-snapshots
+
+# Optional GTK4 + Libadwaita GUI (requires PyGObject, GTK4, libadwaita)
+PYTHONPATH=src python3 -m deskchronicle.gui.app
+```
+
+For Phase 2 live GNOME Wayland VM verification, run [`scripts/verify_gnome_vm.sh`](scripts/verify_gnome_vm.sh) **only inside a disposable VM or isolated test user**:
+
+```bash
+./scripts/verify_gnome_vm.sh --i-am-in-a-disposable-vm
 ```
 
 ---
@@ -274,9 +310,9 @@ Status labels follow strict verification rules — an adapter is only promoted t
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **GNOME (`dconf`)** | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | CachyOS x86_64, GNOME Shell 51.2, Wayland (mocked runner tests; **live VM restore pending**) |
 | **Generic XDG** (allowlisted files) | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | CachyOS x86_64 (temp-home automated tests) |
-| **KDE Plasma 6** | Planned | Planned | Planned | Planned | Planned | Planned | Not yet implemented (`kreadconfig6` detection only) |
-| **Xfce** | Planned | Planned | Planned | Planned | Planned | Planned | Not yet implemented |
-| **Cinnamon / MATE / Budgie / Hyprland / Sway / Niri** | Planned | Planned | Planned | Planned | Planned | Planned | Not yet implemented |
+| **KDE Plasma 6** (KConfig `.rc`) | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Temp-home automated tests (live-session warning active; **live VM pending**) |
+| **Xfce** (`xfconf` XML) | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Temp-home automated tests (**live VM pending**) |
+| **Hyprland / Sway / Niri / i3 / Cinnamon** | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Allowlisted config files; Hyprland temp-home tested (**live VM pending**) |
 
 See [docs/research/DE_SUPPORT_MATRIX.md](docs/research/DE_SUPPORT_MATRIX.md) and [docs/testing/COMPATIBILITY_TESTING.md](docs/testing/COMPATIBILITY_TESTING.md).
 
@@ -290,7 +326,7 @@ Core tests use Python's stdlib `unittest` and run completely offline against tem
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-Latest verified run: **19 tests passed in `0.056s`** (unit, security, adapter, and end-to-end integration including failure injection and automatic rollback).
+Latest verified run: **25 tests passed in `0.093s`** (unit, security, `.dstate` archive security, adapter, Phase 4–7 features, and end-to-end integration including failure injection and automatic rollback).
 
 Optional dev tooling (`pytest`, `ruff`, `mypy`) is configured in [pyproject.toml](pyproject.toml).
 
@@ -324,13 +360,13 @@ DeskChronicle/
 
 - [x] **Phase 0:** Repository audit, research matrix, ADRs, threat model, CI & templates
 - [x] **Phase 1:** Zero-dependency core, detection, capabilities, CAS snapshots, diff, CLI
-- [x] **Phase 2 (automated):** Dry-run restore plans, checkpoints, atomic writes, journal, verify & automatic rollback
-- [ ] **Phase 2 (live VM):** Disposable GNOME Wayland VM restore & rollback verification
-- [ ] **Phase 3:** Portable `.dstate` profile export/import with archive security guards
-- [ ] **Phase 4:** Optional Git-backed text/manifest history, retention, live drift checks
-- [ ] **Phase 5:** KDE Plasma 6, Xfce, and additional desktop/WM adapters
-- [ ] **Phase 6:** Native GTK4 + Libadwaita GUI using the shared `DeskChronicleService`
-- [ ] **Phase 7:** Cross-DE migration rules, Snapper/Timeshift read-only awareness, packaging
+- [x] **Phase 2 (automated + script):** Dry-run restore plans, checkpoints, atomic writes, journal, verify, automatic rollback & VM test script
+- [ ] **Phase 2 (live VM run):** Execute `scripts/verify_gnome_vm.sh` inside a disposable GNOME Wayland VM
+- [x] **Phase 3:** Portable `.dstate` profile export/inspect/import with archive security guards
+- [x] **Phase 4:** Optional local Git history mirror (text/manifests only), retention prune (dry-run default), live drift checks
+- [x] **Phase 5 (experimental):** KDE Plasma 6, Xfce, Hyprland, Sway, Niri, i3, and Cinnamon adapters (temp-home tests)
+- [x] **Phase 6 (shell):** Native GTK4 + Libadwaita GUI shell using shared `DeskChronicleService` (visual testing pending)
+- [x] **Phase 7 (core/templates):** Cross-DE migration previews, Snapper/Timeshift read-only awareness, Arch `PKGBUILD` & `.desktop` templates
 
 Full details: [ROADMAP.md](ROADMAP.md) · [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 
