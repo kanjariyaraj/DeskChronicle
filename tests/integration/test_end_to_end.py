@@ -129,6 +129,19 @@ class TestEndToEndWorkflow(unittest.TestCase):
             check = json.loads(buf2.getvalue())
             self.assertTrue(check["ok"])
 
+            # Regression check: global flags (--json, --store) accepted after subcommands too
+            buf3 = io.StringIO()
+            with redirect_stdout(buf3):
+                rc3 = cli_main(["detect", "--json", "--store", str(store_path)])
+            self.assertEqual(rc3, 0)
+            self.assertIn("desktop_family", json.loads(buf3.getvalue()))
+
+            buf4 = io.StringIO()
+            with redirect_stdout(buf4):
+                rc4 = cli_main(["storage", "check", "--store", str(store_path), "--json"])
+            self.assertEqual(rc4, 0)
+            self.assertTrue(json.loads(buf4.getvalue())["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,16 +37,43 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON output.",
     )
 
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
+        "--store",
+        type=Path,
+        default=argparse.SUPPRESS,
+        help="Override snapshot store path (default: $XDG_DATA_HOME/deskchronicle).",
+    )
+    common.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        default=argparse.SUPPRESS,
+        help="Emit machine-readable JSON output.",
+    )
+
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("detect", help="Detect OS, desktop environment, session, and tools.")
-    sub.add_parser("capabilities", help="Show honest per-adapter capability report.")
+    sub.add_parser(
+        "detect",
+        parents=[common],
+        help="Detect OS, desktop environment, session, and tools.",
+    )
+    sub.add_parser(
+        "capabilities",
+        parents=[common],
+        help="Show honest per-adapter capability report.",
+    )
 
     # snapshot
-    snap_parser = sub.add_parser("snapshot", help="Create, list, and inspect snapshots.")
+    snap_parser = sub.add_parser(
+        "snapshot", parents=[common], help="Create, list, and inspect snapshots."
+    )
     snap_sub = snap_parser.add_subparsers(dest="snapshot_cmd", required=True)
 
-    snap_create = snap_sub.add_parser("create", help="Capture a new named snapshot.")
+    snap_create = snap_sub.add_parser(
+        "create", parents=[common], help="Capture a new named snapshot."
+    )
     snap_create.add_argument("--name", required=True, help="Human-readable snapshot name.")
     snap_create.add_argument("--note", default="", help="Optional description note.")
     snap_create.add_argument(
@@ -60,13 +87,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Restrict capture to specific component ID(s).",
     )
 
-    snap_sub.add_parser("list", help="List saved snapshots.")
+    snap_sub.add_parser("list", parents=[common], help="List saved snapshots.")
 
-    snap_show = snap_sub.add_parser("show", help="Show details of a snapshot.")
+    snap_show = snap_sub.add_parser(
+        "show", parents=[common], help="Show details of a snapshot."
+    )
     snap_show.add_argument("snapshot_id", help="Snapshot ID.")
 
     # diff
-    diff_parser = sub.add_parser("diff", help="Compare two snapshots.")
+    diff_parser = sub.add_parser("diff", parents=[common], help="Compare two snapshots.")
     diff_parser.add_argument("old_snapshot_id", help="Baseline snapshot ID.")
     diff_parser.add_argument("new_snapshot_id", help="Target snapshot ID.")
     diff_parser.add_argument(
@@ -74,11 +103,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     # restore
-    restore_parser = sub.add_parser("restore", help="Plan, apply, and verify restores.")
+    restore_parser = sub.add_parser(
+        "restore", parents=[common], help="Plan, apply, and verify restores."
+    )
     restore_sub = restore_parser.add_subparsers(dest="restore_cmd", required=True)
 
     restore_plan = restore_sub.add_parser(
-        "plan", help="Create a dry-run restore plan (does not modify live state)."
+        "plan",
+        parents=[common],
+        help="Create a dry-run restore plan (does not modify live state).",
     )
     restore_plan.add_argument("snapshot_id", help="Source snapshot ID.")
     restore_plan.add_argument(
@@ -90,7 +123,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     restore_apply = restore_sub.add_parser(
-        "apply", help="Apply a previously generated restore plan with checkpointing."
+        "apply",
+        parents=[common],
+        help="Apply a previously generated restore plan with checkpointing.",
     )
     restore_apply.add_argument("plan_id", help="Restore plan ID.")
     restore_apply.add_argument(
@@ -98,13 +133,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     restore_verify = restore_sub.add_parser(
-        "verify", help="Re-verify current desktop state against a transaction."
+        "verify",
+        parents=[common],
+        help="Re-verify current desktop state against a transaction.",
     )
     restore_verify.add_argument("transaction_id", help="Transaction ID.")
 
     # recover
     recover_parser = sub.add_parser(
-        "recover", help="Roll back desktop state using a transaction's recovery checkpoint."
+        "recover",
+        parents=[common],
+        help="Roll back desktop state using a transaction's recovery checkpoint.",
     )
     recover_parser.add_argument("transaction_id", help="Transaction ID.")
     recover_parser.add_argument(
@@ -112,11 +151,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     # storage
-    storage_parser = sub.add_parser("storage", help="Inspect, verify, and prune local storage.")
+    storage_parser = sub.add_parser(
+        "storage", parents=[common], help="Inspect, verify, and prune local storage."
+    )
     storage_sub = storage_parser.add_subparsers(dest="storage_cmd", required=True)
-    storage_sub.add_parser("check", help="Verify manifest and SHA-256 object integrity.")
+    storage_sub.add_parser(
+        "check", parents=[common], help="Verify manifest and SHA-256 object integrity."
+    )
     storage_prune = storage_sub.add_parser(
-        "prune", help="Preview or apply snapshot retention pruning."
+        "prune", parents=[common], help="Preview or apply snapshot retention pruning."
     )
     storage_prune.add_argument("--keep-last", type=int, default=10, help="Recent snapshots to keep.")
     storage_prune.add_argument("--keep-tag", default="pinned", help="Protect snapshots with this tag.")
@@ -128,42 +171,62 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     # profile (Phase 3)
-    profile_parser = sub.add_parser("profile", help="Export, inspect, and import .dstate profiles.")
+    profile_parser = sub.add_parser(
+        "profile", parents=[common], help="Export, inspect, and import .dstate profiles."
+    )
     profile_sub = profile_parser.add_subparsers(dest="profile_cmd", required=True)
-    p_export = profile_sub.add_parser("export", help="Export a snapshot to a .dstate archive.")
+    p_export = profile_sub.add_parser(
+        "export", parents=[common], help="Export a snapshot to a .dstate archive."
+    )
     p_export.add_argument("snapshot_id", help="Snapshot ID.")
     p_export.add_argument("--output", type=Path, required=True, help="Destination .dstate path.")
     p_export.add_argument("--license", dest="license_id", default="", help="Optional SPDX license ID.")
     p_export.add_argument("--note", default="", help="Optional provenance note.")
-    p_inspect = profile_sub.add_parser("inspect", help="Validate and inspect a .dstate archive.")
+    p_inspect = profile_sub.add_parser(
+        "inspect", parents=[common], help="Validate and inspect a .dstate archive."
+    )
     p_inspect.add_argument("archive", type=Path, help="Path to .dstate file.")
-    p_import = profile_sub.add_parser("import", help="Validate and import a .dstate archive.")
+    p_import = profile_sub.add_parser(
+        "import", parents=[common], help="Validate and import a .dstate archive."
+    )
     p_import.add_argument("archive", type=Path, help="Path to .dstate file.")
 
     # drift (Phase 4)
-    drift_parser = sub.add_parser("drift", help="Compare live desktop state against a snapshot.")
+    drift_parser = sub.add_parser(
+        "drift", parents=[common], help="Compare live desktop state against a snapshot."
+    )
     drift_parser.add_argument("snapshot_id", help="Baseline snapshot ID.")
     drift_parser.add_argument("--no-text", action="store_true", help="Omit unified text diffs.")
 
     # history (Phase 4)
-    history_parser = sub.add_parser("history", help="Optional local Git history mirror.")
+    history_parser = sub.add_parser(
+        "history", parents=[common], help="Optional local Git history mirror."
+    )
     history_sub = history_parser.add_subparsers(dest="history_cmd", required=True)
     h_sync = history_sub.add_parser(
-        "sync-git", help="Mirror manifest and text configs into a local Git repo (no push)."
+        "sync-git",
+        parents=[common],
+        help="Mirror manifest and text configs into a local Git repo (no push).",
     )
     h_sync.add_argument("snapshot_id", help="Snapshot ID.")
     h_sync.add_argument("--repo", type=Path, required=True, help="Local Git directory path.")
 
     # migrate (Phase 7)
-    migrate_parser = sub.add_parser("migrate", help="Cross-desktop migration previews.")
+    migrate_parser = sub.add_parser(
+        "migrate", parents=[common], help="Cross-desktop migration previews."
+    )
     migrate_sub = migrate_parser.add_subparsers(dest="migrate_cmd", required=True)
-    m_prev = migrate_sub.add_parser("preview", help="Preview semantic mappings to another DE.")
+    m_prev = migrate_sub.add_parser(
+        "preview", parents=[common], help="Preview semantic mappings to another DE."
+    )
     m_prev.add_argument("snapshot_id", help="Source snapshot ID.")
     m_prev.add_argument("--target", required=True, help="Target DE family (e.g. kde, gnome, xfce).")
 
     # system-snapshots (Phase 7)
     sub.add_parser(
-        "system-snapshots", help="Read-only check for Snapper/Timeshift availability."
+        "system-snapshots",
+        parents=[common],
+        help="Read-only check for Snapper/Timeshift availability.",
     )
 
     return parser
