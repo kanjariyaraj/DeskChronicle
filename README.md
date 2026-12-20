@@ -4,94 +4,140 @@
 
 ### Your Linux desktop. Every change remembered. Every setup recoverable.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
-[![Core Dependencies: Zero](https://img.shields.io/badge/Core%20Dependencies-Zero%20(stdlib)-2ea44f.svg)](docs/DECISIONS/0001-stdlib-python-core.md)
-[![Status: Pre-Alpha](https://img.shields.io/badge/Status-Pre--Alpha%20(0.1.0--dev)-orange.svg)](docs/PROJECT_STATUS.md)
-[![CI](https://github.com/kanjariyaraj/DeskChronicle/actions/workflows/ci.yml/badge.svg)](https://github.com/kanjariyaraj/DeskChronicle/actions/workflows/ci.yml)
+**Local-first desktop state management, versioned snapshots, semantic diffs, safe transactional restores, portable profiles, and cross-desktop migration previews.**
 
-Local-first Linux desktop state management with content-addressed snapshots, readable diffs, preview-first selective restores, pre-restore recovery checkpoints, and honest desktop capability reporting.
+[![License: MIT](https://img.shields.io/badge/License-MIT-2563eb.svg?style=flat-square)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
+[![Core Deps: Zero](https://img.shields.io/badge/Core%20Deps-Zero%20(stdlib)-16a34a.svg?style=flat-square)](docs/DECISIONS/0001-stdlib-python-core.md)
+[![Tests: 25 Passing](https://img.shields.io/badge/Tests-25%20Passing-16a34a.svg?style=flat-square)](docs/testing/COMPATIBILITY_TESTING.md)
+[![Status: Pre-Alpha](https://img.shields.io/badge/Status-0.1.0--dev%20(Pre--Alpha)-d97706.svg?style=flat-square)](docs/PROJECT_STATUS.md)
+[![CI](https://github.com/kanjariyaraj/DeskChronicle/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/kanjariyaraj/DeskChronicle/actions/workflows/ci.yml)
 
-[The Problem](#the-problem) · [The Solution](#the-solution) · [How It Works](#how-it-works) · [How to Use](#how-to-use) · [Safety & Privacy](#safety--privacy-by-design) · [Support Matrix](#supported-environments-honest-matrix) · [Documentation](#documentation)
+<p>
+  <a href="#the-problem">The Problem</a> •
+  <a href="#the-solution">The Solution</a> •
+  <a href="#feature-highlights">Features</a> •
+  <a href="#how-it-works">Architecture</a> •
+  <a href="#how-to-use">How to Use</a> •
+  <a href="#supported-environments">Support Matrix</a> •
+  <a href="#safety--privacy">Safety</a> •
+  <a href="#documentation">Docs</a>
+</p>
 
 </div>
 
-> **Early Development Notice (`0.1.0-dev`):** Core engine, detection, snapshots, diffs, transactional restores, portable `.dstate` profiles, optional local Git history, retention pruning, live drift checks, KDE/Xfce/WM adapters, GTK4/Libadwaita GUI shell, cross-DE migration previews, and read-only Snapper/Timeshift awareness are implemented (`25/25` automated tests passing). **Live disposable-VM restore verification and visual GUI testing are still pending.** Do not rely on DeskChronicle as your only backup for irreplaceable configurations yet.
+---
+
+> **Honest Pre-Alpha Notice (`0.1.0-dev`):** Every core engine, adapter, `.dstate` archive guard, Git history mirror, retention pruner, drift detector, migration previewer, and GTK4/Libadwaita GUI shell is implemented and backed by **`25/25` automated unit, security, adapter, and failure-injection tests**. Live disposable-VM restore testing, visual GUI testing, and clean-chroot package builds are still pending — do not rely on DeskChronicle as your only backup for irreplaceable setups yet.
 
 ---
 
 ## The Problem
 
-Customizing a Linux desktop is fun — until something breaks. Today, ordinary users and power users run into the same painful gaps:
+Customizing a Linux desktop is one of Linux's biggest strengths — until a tweak, theme, or update breaks your session:
 
-1. **One bad tweak or update breaks your setup.** Changing a theme, font, GTK setting, or `dconf` key can leave your desktop inconsistent, with no easy "what changed since yesterday?" view.
-2. **All-or-nothing restores are risky.** Restoring a full archive can silently overwrite newer unrelated files, leave stale keys behind, or fail halfway through without a way back.
-3. **Config data is mixed with sensitive secrets.** `~/.config` and `~/.local/share` sit right next to browser cookies, keyrings, tokens, and SSH/GPG keys — copying everything blindly risks leaking private data.
-4. **Tools don't tell you what won't restore.** Commands like `dconf load` are additive, skip schema checks, and fail without D-Bus. Most backup utilities hide these caveats behind a single "Restore" button.
-5. **System snapshots don't solve user-level customization history.** Tools like Timeshift protect the OS (intentionally excluding personal user setups), while dotfile managers assume every user wants Git templates and symlinks.
-6. **Recovery breaks when your GUI breaks.** If a desktop session fails to load, a recovery tool that depends on heavy GUI or virtual-environment packages may not even launch.
+| Pain Point | What Usually Goes Wrong |
+| --- | --- |
+| **No change history** | You tweak GTK settings, fonts, or `dconf` keys and forget what changed since last week. |
+| **All-or-nothing restores** | Full-archive restores overwrite unrelated newer files, leave stale keys behind, or fail halfway with no undo. |
+| **Secrets mixed with configs** | `~/.config` and `~/.local/share` sit next to browser cookies, keyrings, tokens, and SSH/GPG keys. |
+| **Hidden caveats** | `dconf load` is additive and skips schema checks; KDE Plasma overwrites `.rc` edits from memory on logout. |
+| **Wrong tool layer** | OS snapshot tools (Timeshift/Snapper) intentionally skip user setups; dotfile managers assume Git/templates. |
+| **Fragile recovery** | When your GUI or Python virtualenv breaks, heavy desktop utilities can fail to launch at all. |
 
 ---
 
 ## The Solution
 
-**DeskChronicle** treats your desktop preferences like versioned, reviewable, recoverable state — without forcing you into accounts, clouds, root daemons, or complex dotfile workflows.
+**DeskChronicle** treats Linux desktop customization as **versioned, inspectable, recoverable state** — local-first, least-privilege, and honest about every limitation.
 
-| Problem | DeskChronicle's Solution |
-| --- | --- |
-| "I forgot what I changed." | **Named snapshots & unified diffs** (`snapshot` + `diff`) show added, removed, and modified files and `dconf` keys. |
-| "Restore might overwrite something important." | **Preview-first `restore plan`** lists every action, risk level (`low`/`medium`/`high`/`blocked`), and caveat before touching a single file. |
-| "I only want one setting back." | **Selective component restore** (`--component`) restores just what you choose (e.g., `xdg:desktop-appearance` without touching `gnome:interface`). |
-| "What if a restore fails halfway?" | **Pre-restore checkpoint + atomic writes + journal + automatic rollback** records every operation and reverts applied components on failure. |
-| "Backup tools might grab my passwords or SSH keys." | **Allowlist + mandatory denylist + best-effort secret scanner** excludes sensitive paths by default and warns before sharing. |
-| "Will this actually work on my desktop?" | **Honest per-adapter capability reporting** (`capabilities`) tells you explicitly what is `experimental`, `partial`, `read-only`, or `unsupported` (including missing D-Bus or binaries). |
-| "What if my GUI or venv is broken?" | **Zero-dependency Python stdlib core & CLI** runs directly from source even from a minimal TTY. |
+- **Capture safely** — allowlisted configs & scoped desktop APIs stored in a deduplicated **SHA-256 content-addressed store**.
+- **Understand every change** — snapshot-to-snapshot `diff` and read-only live desktop `drift` checks with unified diffs.
+- **Restore without fear** — dry-run `restore plan` → explicit confirmation → automatic `pre_restore_checkpoint` → atomic same-filesystem writes → persistent journal → SHA-256 verification → **automatic rollback** of applied components on failure.
+- **Share without scripts** — deterministic, checksummed **`.dstate`** archives with strict extraction guards (no symlinks, no hardlinks, no traversal, no embedded executable scripts, bomb/ratio limits).
+- **Recover even from a TTY** — core and CLI use **zero third-party Python dependencies** (`stdlib` only).
+
+---
+
+## Feature Highlights
+
+| Phase | Feature | CLI / Entrypoint | Status |
+| --- | --- | --- | --- |
+| **1** | OS, DE, session, D-Bus & tool detection | `deskchronicle detect` | Tested |
+| **1** | Honest per-adapter capability reporting | `deskchronicle capabilities` | Tested |
+| **1** | Deduplicated SHA-256 snapshots + tags + notes | `snapshot create / list / show` | Tested |
+| **1** | Unified text & component snapshot diffs | `diff <old> <new>` | Tested |
+| **2** | Dry-run restore plan, risk ratings, checkpoints, journal, verify & rollback | `restore plan / apply / verify`, `recover` | Tested *(VM script ready)* |
+| **3** | Script-free portable `.dstate` profile export, inspect & import | `profile export / inspect / import` | Tested *(security suite)* |
+| **4** | Optional local-only Git mirror (text + manifest only, no binaries/push) | `history sync-git` | Tested |
+| **4** | Dry-run-first retention pruning (protects `pinned` tag & orphan check) | `storage check / prune` | Tested |
+| **4** | Read-only live desktop drift comparison | `drift <snapshot_id>` | Tested |
+| **5** | 9 desktop/WM adapters (XDG, GNOME, KDE 6, Xfce, Hyprland, Sway, Niri, i3, Cinnamon) | Auto-selected by DE | Experimental |
+| **6** | Optional native GTK4 + Libadwaita GUI shell | `deskchronicle-gui` | Experimental *(shell)* |
+| **7** | Cross-DE semantic migration preview with confidence levels | `migrate preview` | Tested *(read-only)* |
+| **7** | Read-only Snapper / Timeshift host awareness | `system-snapshots` | Tested *(no sudo)* |
+| **7** | Arch/CachyOS `PKGBUILD` & `.desktop` launcher templates | `packaging/` | Template *(unbuilt)* |
 
 ---
 
 ## How DeskChronicle Compares
 
-DeskChronicle is designed to **complement**, not replace, existing Linux tools:
+DeskChronicle **complements** existing tools rather than trying to replace them:
 
-| Tool | Best At | Where DeskChronicle Differs |
+| Tool | Primary Strength | How DeskChronicle Differs |
 | --- | --- | --- |
-| **[SaveDesktop](https://github.com/vikdevelop/SaveDesktop)** | Broad 12+ DE archive backups, Flatpak app data, cloud sync | Focuses on **readable diffs, selective transactional restores, rollback checkpoints, and explicit risk/compatibility reports** |
-| **[chezmoi](https://github.com/twpayne/chezmoi)** | Cross-platform dotfile templates, Git workflows, secret vaults | Focuses on **DE-aware adapters (`dconf`, future KConfig/`xfconf`)**, no template learning curve, and automated pre-restore checkpoints |
-| **[Timeshift](https://github.com/linuxmint/timeshift) / [Snapper](https://github.com/openSUSE/snapper)** | Full OS / filesystem rollback (`rsync`, Btrfs, LVM) | Focuses on **user-level desktop customization state, diffs, and portable profiles** (future read-only integration planned) |
-| **[Nix Home Manager](https://nix-community.github.io/home-manager/)** | Reproducible declarative user environments on Nix | Works on **ordinary imperative Linux distros** with zero Nix requirement |
+| **[SaveDesktop](https://github.com/vikdevelop/SaveDesktop)** | Broad 12+ DE archive backups, Flatpak app data, cloud sync | Adds **readable diffs, drift checks, selective transactional restores, rollback checkpoints, and script-free `.dstate` profiles** |
+| **[chezmoi](https://github.com/twpayne/chezmoi)** | Template-driven cross-platform dotfiles & secret vaults | Adds **DE-aware adapters (`dconf`, KConfig, `xfconf` XML), zero template setup, and automatic pre-restore recovery points** |
+| **[Timeshift](https://github.com/linuxmint/timeshift) / [Snapper](https://github.com/openSUSE/snapper)** | Full OS / filesystem rollback (`rsync`, Btrfs, LVM) | Focuses on **user-level desktop state, semantic diffs, and portable profiles** (plus read-only host detection) |
+| **[Nix Home Manager](https://nix-community.github.io/home-manager/)** | Declarative reproducible user environments on Nix | Works on **ordinary imperative Linux distros** with zero Nix requirement |
 
-See [docs/research/EXISTING_TOOLS.md](docs/research/EXISTING_TOOLS.md) for the full competitive analysis and upstream references.
+See [docs/research/EXISTING_TOOLS.md](docs/research/EXISTING_TOOLS.md) for verified upstream details and licensing notes.
 
 ---
 
 ## How It Works
 
-### Architecture
+### Layered Architecture
 
-Both the CLI (available now) and the planned GTK4/Libadwaita GUI call the exact same `DeskChronicleService` application layer — keeping all safety, validation, and rollback logic in one place.
+The CLI and optional GTK4/Libadwaita GUI both call the exact same `DeskChronicleService`, keeping all validation, policy checks, and rollback logic in one place.
 
 ```mermaid
 flowchart TB
-    CLI["CLI (deskchronicle)"] --> SVC["Application Layer (DeskChronicleService & Diff)"]
-    GUI["Future GTK4 / Libadwaita GUI"] -.planned.-> SVC
-    SVC --> AD["Adapters (Generic XDG, GNOME dconf, future KDE/Xfce)"]
-    SVC --> ST["Local Store (SHA-256 Objects, Manifests, Plans, Journals)"]
-    SVC --> PL["Platform Detector (OS, DE, Session, D-Bus, Tools)"]
-    AD --> SEC["Security Guards (Paths, Symlinks, Denylist, Secret Scan, SafeRunner)"]
-    ST --> DOM["Domain Models & Errors (Pure Python stdlib)"]
+    subgraph UI["Presentation Layer"]
+        CLI["CLI (deskchronicle)<br/>Zero dependencies"]
+        GUI["Optional GTK4 / Libadwaita GUI<br/>(deskchronicle-gui)"]
+    end
+
+    SVC["Application Layer<br/>DeskChronicleService · Diff · Drift · Retention · Migration"]
+
+    subgraph CORE["Adapters, Storage & Platform"]
+        AD["9 Adapters<br/>XDG · GNOME · KDE 6 · Xfce<br/>Hyprland · Sway · Niri · i3 · Cinnamon"]
+        ST["Storage Layer<br/>SHA-256 CAS · JSON Manifests<br/>.dstate Archives · Local Git Mirror"]
+        PL["Platform Layer<br/>OS/DE/Session/D-Bus Detect<br/>Snapper & Timeshift Read-Only"]
+    end
+
+    SEC["Security & Domain Layer<br/>Traversal & Symlink Guards · Sensitive Denylist · Secret Scanner · SafeRunner (shell=False)"]
+
+    CLI --> SVC
+    GUI -.optional thin client.-> SVC
+    SVC --> AD
+    SVC --> ST
+    SVC --> PL
+    AD --> SEC
+    ST --> SEC
 ```
 
-### Safe Restore Transaction Pipeline
+### Safe Restore Transaction State Machine
 
-Every restore follows a strict, journaled state machine. Nothing on your live desktop is modified during `restore plan`.
+Nothing on your live desktop is touched during `restore plan`. Every write is preceded by a recovery checkpoint and journaled to disk.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> planned: restore plan
+    [*] --> planned: restore plan (read-only)
     planned --> checkpointing: restore apply (confirmed)
     checkpointing --> applying: pre_restore_checkpoint saved
-    checkpointing --> failed: checkpoint failed (nothing changed)
-    applying --> verifying: atomic write / dconf load
+    checkpointing --> failed: checkpoint failed (no writes made)
+    applying --> verifying: atomic replace / dconf load
     verifying --> verified: SHA-256 / readback OK
     applying --> rolling_back: apply error
     verifying --> rolling_back: verify error
@@ -101,234 +147,178 @@ stateDiagram-v2
     rolled_back --> [*]
 ```
 
-Read [docs/architecture/RESTORE_TRANSACTION_DESIGN.md](docs/architecture/RESTORE_TRANSACTION_DESIGN.md) for full details.
-
 ---
 
 ## How to Use
 
-### Requirements
+### Setup (Zero Installation Required)
 
-- Linux (any modern distribution)
-- **Python 3.11+** (core and CLI require **zero** third-party packages)
-- Optional tools: `dconf` / `gnome-shell` (for GNOME adapter)
-
-### 1. Clone the Repository
+Requires **Linux** and **Python 3.11+**. Core and CLI need **no** `pip install` or root privileges.
 
 ```bash
 git clone https://github.com/kanjariyaraj/DeskChronicle.git
 cd DeskChronicle
-```
-
-You can run DeskChronicle directly from source with zero installation:
-
-```bash
 PYTHONPATH=src python3 -m deskchronicle --help
 ```
 
-> **Tip:** Add `--store /path/to/store` to use a custom snapshot directory (default: `$XDG_DATA_HOME/deskchronicle`, usually `~/.local/share/deskchronicle`).
-> Add `--json` to **any** command for machine-readable JSON output.
+> **Global flags on every command:**
+> - `--store /path/to/store` — use a custom local store (default: `$XDG_DATA_HOME/deskchronicle`)
+> - `--json` — emit clean machine-readable JSON output
 
----
+### Quick Command Reference
 
-### 2. Detect Your System & Check Capabilities (Read-Only)
+| Goal | Command |
+| --- | --- |
+| Detect OS, DE, session, D-Bus & tools | `PYTHONPATH=src python3 -m deskchronicle detect` |
+| Check honest per-adapter capabilities | `PYTHONPATH=src python3 -m deskchronicle capabilities` |
+| Create a named snapshot | `PYTHONPATH=src python3 -m deskchronicle snapshot create --name "baseline" --tag pinned` |
+| Capture a single component | `PYTHONPATH=src python3 -m deskchronicle snapshot create --name "gtk" --component xdg:desktop-appearance` |
+| List / inspect snapshots | `PYTHONPATH=src python3 -m deskchronicle snapshot list` / `snapshot show <id>` |
+| Compare two snapshots | `PYTHONPATH=src python3 -m deskchronicle diff <old_id> <new_id>` |
+| Check live desktop drift vs snapshot | `PYTHONPATH=src python3 -m deskchronicle drift <snapshot_id>` |
+| Preview a restore (read-only) | `PYTHONPATH=src python3 -m deskchronicle restore plan <snapshot_id> [--component <cid>]` |
+| Apply a reviewed restore plan | `PYTHONPATH=src python3 -m deskchronicle restore apply <plan_id>` |
+| Verify or undo a restore | `PYTHONPATH=src python3 -m deskchronicle restore verify <tx_id>` / `recover <tx_id>` |
+| Export / inspect / import `.dstate` | `profile export <id> --output out.dstate` / `profile inspect out.dstate` / `profile import out.dstate` |
+| Mirror text + manifest to local Git | `PYTHONPATH=src python3 -m deskchronicle history sync-git <id> --repo ~/dc-history` |
+| Check store integrity | `PYTHONPATH=src python3 -m deskchronicle storage check` |
+| Preview / apply retention pruning | `PYTHONPATH=src python3 -m deskchronicle storage prune --keep-last 10 [--apply]` |
+| Preview cross-DE migration hints | `PYTHONPATH=src python3 -m deskchronicle migrate preview <id> --target kde` |
+| Check Snapper / Timeshift status | `PYTHONPATH=src python3 -m deskchronicle system-snapshots` |
+| Launch optional GTK4/Libadwaita GUI | `PYTHONPATH=src python3 -m deskchronicle.gui.app` *(requires PyGObject + GTK4 + libadwaita)* |
+
+<details>
+<summary><strong>Example workflow: Snapshot → Tweak → Drift → Safe Restore → Undo</strong></summary>
 
 ```bash
-# Detect OS, architecture, DE, Wayland/X11 session, D-Bus, and available tools
+# 1. Inspect environment & capabilities (read-only)
 PYTHONPATH=src python3 -m deskchronicle detect
-
-# Show exact per-adapter capabilities and honest limitations
 PYTHONPATH=src python3 -m deskchronicle capabilities
-```
 
-Example output (real output from a sandboxed CachyOS GNOME Wayland session without D-Bus):
-
-```text
-OS:       CachyOS (cachyos rolling) [x86_64]
-Desktop:  GNOME (family: gnome, version: GNOME Shell 51.2)
-Session:  wayland | D-Bus session: no
-Tools:    dconf, flatpak, git, gnome-shell, gpg, gsettings, kreadconfig6, kwriteconfig6, snapper
-```
-
-Notice how when `DBUS_SESSION_BUS_ADDRESS` is absent, DeskChronicle automatically downgrades `gnome` apply/verify/rollback to `unsupported` instead of failing mid-restore.
-
----
-
-### 3. Create, List, and Inspect Snapshots
-
-```bash
-# Capture a named baseline snapshot
+# 2. Save a pinned baseline snapshot
 PYTHONPATH=src python3 -m deskchronicle snapshot create \
   --name "baseline" \
-  --note "Clean setup before testing new GTK theme" \
-  --tag stable
+  --note "Before testing new theme and fonts" \
+  --tag pinned
 
-# Capture only specific component(s)
-PYTHONPATH=src python3 -m deskchronicle snapshot create \
-  --name "gtk-only" \
+# 3. Later, see what drifted on your live desktop
+PYTHONPATH=src python3 -m deskchronicle drift <baseline_id>
+
+# 4. Preview restoring only appearance settings (zero writes!)
+PYTHONPATH=src python3 -m deskchronicle restore plan <baseline_id> \
   --component xdg:desktop-appearance
 
-# List all snapshots (newest first)
-PYTHONPATH=src python3 -m deskchronicle snapshot list
-
-# Inspect captured items, hashes, sizes, and skipped paths
-PYTHONPATH=src python3 -m deskchronicle snapshot show <snapshot_id>
-```
-
----
-
-### 4. Compare Two Snapshots (Diff)
-
-```bash
-# Show added/removed/modified components with unified text diffs
-PYTHONPATH=src python3 -m deskchronicle diff <old_snapshot_id> <new_snapshot_id>
-
-# Summary only (omit inline text diffs)
-PYTHONPATH=src python3 -m deskchronicle diff <old_snapshot_id> <new_snapshot_id> --no-text
-
-# JSON output for scripting or future UI
-PYTHONPATH=src python3 -m deskchronicle --json diff <old_snapshot_id> <new_snapshot_id>
-```
-
----
-
-### 5. Preview and Apply a Safe Restore
-
-```bash
-# Step 1: Build a dry-run restore plan (makes ZERO changes to your desktop)
-PYTHONPATH=src python3 -m deskchronicle restore plan <snapshot_id>
-
-# Optional: restore only one component
-PYTHONPATH=src python3 -m deskchronicle restore plan <snapshot_id> \
-  --component xdg:desktop-appearance
-
-# Step 2: Review every action, risk level, and warning, then apply
+# 5. Apply after review (creates automatic pre_restore_checkpoint first)
 PYTHONPATH=src python3 -m deskchronicle restore apply <plan_id>
-```
 
-- Interactive mode asks for explicit confirmation (`[y/N]`).
-- For automation/scripts, pass `--yes` after inspecting the plan.
-- Before writing anything, DeskChronicle automatically saves a `pre_restore_checkpoint` snapshot.
-
----
-
-### 6. Verify or Undo a Restore (Recovery)
-
-```bash
-# Re-verify current live files / dconf readability against a transaction
+# 6. Verify or undo using the saved checkpoint
 PYTHONPATH=src python3 -m deskchronicle restore verify <transaction_id>
-
-# Undo a restore using the checkpoint saved in its transaction journal
 PYTHONPATH=src python3 -m deskchronicle recover <transaction_id>
 ```
 
----
+</details>
 
-### 7. Verify Local Store Integrity & Retention Pruning
-
-```bash
-# Re-hash every stored content object and check all snapshot manifests
-PYTHONPATH=src python3 -m deskchronicle storage check
-
-# Preview retention pruning (dry-run by default; keeps pinned snapshots)
-PYTHONPATH=src python3 -m deskchronicle storage prune --keep-last 10 --keep-tag pinned
-
-# Apply pruning after reviewing the dry-run report
-PYTHONPATH=src python3 -m deskchronicle storage prune --keep-last 10 --keep-tag pinned --apply
-```
-
-### 8. Portable Profiles (`.dstate`), Drift, Git History & Migration Preview
+<details>
+<summary><strong>Example workflow: Portable <code>.dstate</code> profile sharing & verification</strong></summary>
 
 ```bash
-# Export, inspect, and safely import a script-free .dstate profile
-PYTHONPATH=src python3 -m deskchronicle profile export <snapshot_id> --output my-setup.dstate --license MIT
-PYTHONPATH=src python3 -m deskchronicle profile inspect my-setup.dstate
-PYTHONPATH=src python3 -m deskchronicle profile import my-setup.dstate
+# Export a deterministic, checksummed, script-free profile archive
+PYTHONPATH=src python3 -m deskchronicle profile export <snapshot_id> \
+  --output my-desktop.dstate \
+  --license MIT \
+  --note "Clean minimal setup"
 
-# Read-only live desktop drift check against a saved snapshot
-PYTHONPATH=src python3 -m deskchronicle drift <snapshot_id>
+# Inspect compatibility hints & verify SHA-256 hashes (no import yet)
+PYTHONPATH=src python3 -m deskchronicle profile inspect my-desktop.dstate
 
-# Optional local-only Git mirror of manifest + text configs (no binaries, no push)
-PYTHONPATH=src python3 -m deskchronicle history sync-git <snapshot_id> --repo ~/deskchronicle-history
+# Import into local store only (does NOT modify your live desktop)
+PYTHONPATH=src python3 -m deskchronicle profile import my-desktop.dstate
 
-# Read-only cross-DE migration preview with confidence ratings
-PYTHONPATH=src python3 -m deskchronicle migrate preview <snapshot_id> --target kde
-
-# Read-only host Snapper / Timeshift awareness
-PYTHONPATH=src python3 -m deskchronicle system-snapshots
-
-# Optional GTK4 + Libadwaita GUI (requires PyGObject, GTK4, libadwaita)
-PYTHONPATH=src python3 -m deskchronicle.gui.app
+# Preview before applying anything
+PYTHONPATH=src python3 -m deskchronicle restore plan <imported_snapshot_id>
 ```
 
-For Phase 2 live GNOME Wayland VM verification, run [`scripts/verify_gnome_vm.sh`](scripts/verify_gnome_vm.sh) **only inside a disposable VM or isolated test user**:
+</details>
+
+<details>
+<summary><strong>Local store layout (human-readable even without DeskChronicle)</strong></summary>
+
+```text
+~/.local/share/deskchronicle/
+├── objects/
+│   └── <sha256[0:2]>/<sha256>   # Deduplicated content-addressed payload blobs
+├── snapshots/
+│   └── <snapshot_id>/
+│       └── manifest.json        # Versioned JSON manifest + environment metadata
+├── plans/
+│   └── <plan_id>.json           # Persisted dry-run restore plan
+└── transactions/
+    └── <transaction_id>.json    # Persistent restore/rollback journal
+```
+
+</details>
+
+<details>
+<summary><strong>Phase 2: Disposable GNOME Wayland VM verification script</strong></summary>
+
+Only run inside a **disposable GNOME Wayland VM or isolated test user** (never your daily desktop):
 
 ```bash
 ./scripts/verify_gnome_vm.sh --i-am-in-a-disposable-vm
 ```
 
----
+It uses an isolated `/tmp` store, tests `detect` → `snapshot` → `diff` → `restore plan/apply/verify` → `recover` on the benign `color-scheme` key, and restores your original setting at the end.
 
-### Local Store Layout
-
-Your backups stay 100% local and human-inspectable — even without DeskChronicle installed:
-
-```text
-~/.local/share/deskchronicle/
-├── objects/
-│   └── <sha256[0:2]>/<sha256>   # Deduplicated content-addressed blobs
-├── snapshots/
-│   └── <snapshot_id>/
-│       └── manifest.json        # Versioned JSON snapshot manifest
-├── plans/
-│   └── <plan_id>.json           # Persisted dry-run restore plans
-└── transactions/
-    └── <transaction_id>.json    # Persistent restore/rollback journal
-```
+</details>
 
 ---
 
-## Safety & Privacy by Design
+## Supported Environments
 
-- **No root daemon:** Runs strictly as the logged-in user; never calls `sudo`.
-- **No shell execution:** External tools (`dconf`, `gnome-shell`) are invoked via `shell=False` argument lists with timeouts and output caps.
-- **No path escapes:** Rejects `..` traversal, absolute overrides, null bytes, backslashes, FIFOs/sockets/devices, and symlinks pointing outside `$HOME`.
-- **No unsafe permissions:** Strips setuid/setgid/sticky bits (`mode & 0o0777`) on restore; never runs `chown`.
-- **Deny-by-default sensitive paths:** Always excludes `.ssh`, `.gnupg`, `.pki`, `.password-store`, keyrings, `kwalletd`, browser profiles/cookies, shell histories, cloud credentials (`.aws`, `.azure`, `.kube`, `.docker/config.json`, `.config/gh/hosts.yml`, `.config/rclone`), `.env`, `*.pem`, `*.key`, and SSH key filenames.
-- **Best-effort secret scanning:** Flags suspicious patterns (private key headers, GitHub/AWS tokens, secret assignments) without ever exposing the matched secret value. Always review exports manually.
-- **Local-first & zero telemetry:** No accounts, no cloud uploads, no analytics, no network calls in core operations.
+DeskChronicle only promotes an adapter to **`supported`** after a real restore + rollback test inside a disposable VM matching that desktop environment.
 
-See [docs/architecture/THREAT_MODEL.md](docs/architecture/THREAT_MODEL.md) and [SECURITY.md](SECURITY.md) for the full threat model and vulnerability reporting instructions.
-
----
-
-## Supported Environments (Honest Matrix)
-
-Status labels follow strict verification rules — an adapter is only promoted to `supported` after a real restore + rollback test inside a disposable VM matching that DE.
-
-| Environment | Detection | Capture | Diff | Restore Plan | Restore Apply | Verify & Rollback | Status / Tested On |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **GNOME (`dconf`)** | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | CachyOS x86_64, GNOME Shell 51.2, Wayland (mocked runner tests; **live VM restore pending**) |
-| **Generic XDG** (allowlisted files) | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | CachyOS x86_64 (temp-home automated tests) |
-| **KDE Plasma 6** (KConfig `.rc`) | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Temp-home automated tests (live-session warning active; **live VM pending**) |
-| **Xfce** (`xfconf` XML) | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Temp-home automated tests (**live VM pending**) |
-| **Hyprland / Sway / Niri / i3 / Cinnamon** | Experimental | Experimental | Experimental | Experimental | Experimental | Experimental | Allowlisted config files; Hyprland temp-home tested (**live VM pending**) |
+| Environment | Adapter ID | Method | Status | Notes / Tested On |
+| --- | --- | --- | --- | --- |
+| **Generic XDG** | `xdg` | Allowlisted files | Experimental | Temp-home tested on CachyOS x86_64 |
+| **GNOME** | `gnome` | Scoped `dconf` dump/load | Experimental | Mocked runner tested; CachyOS / GNOME Shell 51.2 / Wayland (**live VM pending**) |
+| **KDE Plasma 6** | `kde` | Allowlisted KConfig `.rc` | Experimental | Live-session cache warning + `HIGH` risk flag (**live VM pending**) |
+| **Xfce** | `xfce` | Allowlisted `xfconf` XML | Experimental | Warns about `xfconfd` cache; `xfconf-query` planned (**live VM pending**) |
+| **Hyprland** | `hyprland` | Allowlisted `.conf` | Experimental | Temp-home tested; excludes autostart scripts (**live VM pending**) |
+| **Sway** | `sway` | `.config/sway/config` | Experimental | Config file only (**live VM pending**) |
+| **Niri** | `niri` | `.config/niri/config.kdl` | Experimental | Config file only (**live VM pending**) |
+| **i3** | `i3` | `.config/i3/config` | Experimental | Config file only (**live VM pending**) |
+| **Cinnamon** | `cinnamon` | GTK appearance files | Experimental | Cinnamon `dconf` subtree planned (**live VM pending**) |
 
 See [docs/research/DE_SUPPORT_MATRIX.md](docs/research/DE_SUPPORT_MATRIX.md) and [docs/testing/COMPATIBILITY_TESTING.md](docs/testing/COMPATIBILITY_TESTING.md).
 
 ---
 
-## Running Tests
+## Safety & Privacy
 
-Core tests use Python's stdlib `unittest` and run completely offline against temporary directories and fake command runners — **never** against your real `$HOME`:
+| Guarantee | How It Is Enforced |
+| --- | --- |
+| **Least privilege** | Runs strictly as the logged-in user; no root daemon, never calls `sudo`. |
+| **Shell-free commands** | External tools use `shell=False` argument lists, timeouts, and output caps (`SafeRunner`). |
+| **Path & symlink safety** | Rejects `..`, absolute overrides, backslashes, null bytes, FIFOs/devices/sockets, and symlinks escaping `$HOME`. |
+| **Safe permissions** | Strips setuid/setgid/sticky bits (`mode & 0o0777`) on restore; never runs `chown`. |
+| **Sensitive paths denied** | Excludes `.ssh`, `.gnupg`, `.pki`, `.password-store`, keyrings, `kwalletd`, browsers, shell histories, `.aws`, `.azure`, `.kube`, `.docker/config.json`, `.config/gh/hosts.yml`, `.config/rclone`, `.env`, `*.pem`, `*.key`, SSH key filenames. |
+| **Secret scanning** | Best-effort scanner flags private key headers, GitHub/AWS tokens, and secret assignments without printing matched values. Always review exports manually. |
+| **Safe `.dstate` archives** | Rejects symlinks, hardlinks, scripts, unexpected paths, duplicate entries, oversized payloads, and decompression-bomb compression ratios; verifies every SHA-256 hash. |
+| **Local-first & private** | Zero accounts, zero cloud uploads, zero analytics, zero network calls in core operations. |
+
+Read [docs/architecture/THREAT_MODEL.md](docs/architecture/THREAT_MODEL.md) and [SECURITY.md](SECURITY.md) for details and vulnerability reporting.
+
+---
+
+## Testing
+
+All tests run completely offline inside isolated temporary directories — **never** against your real `$HOME`:
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-Latest verified run: **25 tests passed in `0.093s`** (unit, security, `.dstate` archive security, adapter, Phase 4–7 features, and end-to-end integration including failure injection and automatic rollback).
-
-Optional dev tooling (`pytest`, `ruff`, `mypy`) is configured in [pyproject.toml](pyproject.toml).
+Latest verified result: **`25/25` tests passing in `0.093s`** covering storage integrity, environment detection, path/symlink/FIFO/secret/subprocess guards, `.dstate` archive security, all core adapters, Git mirror, retention pruning, live drift, migration previews, failure-injection rollback, and CLI JSON output.
 
 ---
 
@@ -338,55 +328,53 @@ Optional dev tooling (`pytest`, `ruff`, `mypy`) is configured in [pyproject.toml
 DeskChronicle/
 ├── src/deskchronicle/
 │   ├── domain/          # Typed dataclasses, enums, errors, schema version
-│   ├── security/        # Path guards, symlink protection, denylist, secret scan, SafeRunner
-│   ├── platform/        # Read-only OS, DE, session, D-Bus, and utility detection
-│   ├── storage/         # SHA-256 object store, manifests, plans, journals, atomic writes
-│   ├── adapters/        # DesktopAdapter contract, GenericXdgAdapter, GnomeAdapter
-│   ├── application/     # Snapshot diffing and DeskChronicleService transaction engine
-│   └── cli/             # Zero-dependency argparse CLI with human & --json output
-├── tests/
-│   ├── unit/            # CAS store, integrity, environment detection
-│   ├── security/        # Traversal, symlink escapes, FIFOs, denylist, secrets, runner
-│   ├── adapters/        # Generic XDG and GNOME (mocked dconf + missing D-Bus + cross-DE)
-│   └── integration/     # Capture -> diff -> restore -> verify -> rollback -> CLI JSON
+│   ├── security/        # Path guards, symlink protection, denylist, secret scanner, SafeRunner
+│   ├── platform/        # Read-only OS/DE/session detection & Snapper/Timeshift awareness
+│   ├── storage/         # SHA-256 CAS store, manifests, journals, optional local Git mirror
+│   ├── profiles/        # Deterministic, script-free .dstate export/inspect/import + guards
+│   ├── adapters/        # DesktopAdapter contract + 9 desktop/WM adapters
+│   ├── application/     # DeskChronicleService, diff, drift, retention prune, migration preview
+│   ├── cli/             # Zero-dependency argparse CLI (human + --json modes)
+│   └── gui/             # Optional GTK4 + Libadwaita thin client
+├── tests/               # unit/ · security/ · adapters/ · integration/
+├── scripts/             # verify_gnome_vm.sh (Phase 2 disposable VM helper)
+├── packaging/           # Arch/CachyOS PKGBUILD & .desktop templates (unbuilt)
 ├── docs/                # Audit, research, requirements, architecture, ADRs, testing, guides
 ├── .github/             # Issue/PR templates and CI workflow
-└── pyproject.toml       # Package metadata, optional extras, lint/type config
+└── pyproject.toml       # Metadata, entrypoints, optional dev/gui extras, ruff/mypy config
 ```
-
----
-
-## Roadmap Snapshot
-
-- [x] **Phase 0:** Repository audit, research matrix, ADRs, threat model, CI & templates
-- [x] **Phase 1:** Zero-dependency core, detection, capabilities, CAS snapshots, diff, CLI
-- [x] **Phase 2 (automated + script):** Dry-run restore plans, checkpoints, atomic writes, journal, verify, automatic rollback & VM test script
-- [ ] **Phase 2 (live VM run):** Execute `scripts/verify_gnome_vm.sh` inside a disposable GNOME Wayland VM
-- [x] **Phase 3:** Portable `.dstate` profile export/inspect/import with archive security guards
-- [x] **Phase 4:** Optional local Git history mirror (text/manifests only), retention prune (dry-run default), live drift checks
-- [x] **Phase 5 (experimental):** KDE Plasma 6, Xfce, Hyprland, Sway, Niri, i3, and Cinnamon adapters (temp-home tests)
-- [x] **Phase 6 (shell):** Native GTK4 + Libadwaita GUI shell using shared `DeskChronicleService` (visual testing pending)
-- [x] **Phase 7 (core/templates):** Cross-DE migration previews, Snapper/Timeshift read-only awareness, Arch `PKGBUILD` & `.desktop` templates
-
-Full details: [ROADMAP.md](ROADMAP.md) · [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 
 ---
 
 ## Documentation
 
-| Topic | Documents |
+| Category | Links |
 | --- | --- |
-| Status & Planning | [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) · [REPOSITORY_AUDIT.md](docs/REPOSITORY_AUDIT.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) |
-| Research | [EXISTING_TOOLS.md](docs/research/EXISTING_TOOLS.md) · [DE_SUPPORT_MATRIX.md](docs/research/DE_SUPPORT_MATRIX.md) · [TECHNICAL_CONSTRAINTS.md](docs/research/TECHNICAL_CONSTRAINTS.md) |
-| Requirements | [PRODUCT_REQUIREMENTS.md](docs/requirements/PRODUCT_REQUIREMENTS.md) · [SAFETY_REQUIREMENTS.md](docs/requirements/SAFETY_REQUIREMENTS.md) · [PRIVACY_REQUIREMENTS.md](docs/requirements/PRIVACY_REQUIREMENTS.md) |
-| Architecture & ADRs | [SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md) · [RESTORE_TRANSACTION_DESIGN.md](docs/architecture/RESTORE_TRANSACTION_DESIGN.md) · [ADAPTER_API.md](docs/architecture/ADAPTER_API.md) · [PROFILE_FORMAT.md](docs/architecture/PROFILE_FORMAT.md) · [ADRs](docs/DECISIONS/) |
-| Security | [THREAT_MODEL.md](docs/architecture/THREAT_MODEL.md) · [SECURITY.md](SECURITY.md) |
-| Guides & Testing | [USER_GUIDE.md](docs/user/USER_GUIDE.md) · [RESTORE_AND_RECOVERY.md](docs/user/RESTORE_AND_RECOVERY.md) · [DEVELOPMENT_SETUP.md](docs/developer/DEVELOPMENT_SETUP.md) · [TEST_STRATEGY.md](docs/testing/TEST_STRATEGY.md) · [COMPATIBILITY_TESTING.md](docs/testing/COMPATIBILITY_TESTING.md) |
+| **Status & History** | [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) · [REPOSITORY_AUDIT.md](docs/REPOSITORY_AUDIT.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) |
+| **Research** | [EXISTING_TOOLS.md](docs/research/EXISTING_TOOLS.md) · [DE_SUPPORT_MATRIX.md](docs/research/DE_SUPPORT_MATRIX.md) · [TECHNICAL_CONSTRAINTS.md](docs/research/TECHNICAL_CONSTRAINTS.md) |
+| **Requirements** | [PRODUCT_REQUIREMENTS.md](docs/requirements/PRODUCT_REQUIREMENTS.md) · [SAFETY_REQUIREMENTS.md](docs/requirements/SAFETY_REQUIREMENTS.md) · [PRIVACY_REQUIREMENTS.md](docs/requirements/PRIVACY_REQUIREMENTS.md) |
+| **Architecture & ADRs** | [SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md) · [RESTORE_TRANSACTION_DESIGN.md](docs/architecture/RESTORE_TRANSACTION_DESIGN.md) · [ADAPTER_API.md](docs/architecture/ADAPTER_API.md) · [PROFILE_FORMAT.md](docs/architecture/PROFILE_FORMAT.md) · [ADRs](docs/DECISIONS/) |
+| **Security** | [THREAT_MODEL.md](docs/architecture/THREAT_MODEL.md) · [SECURITY.md](SECURITY.md) |
+| **Guides & Testing** | [USER_GUIDE.md](docs/user/USER_GUIDE.md) · [RESTORE_AND_RECOVERY.md](docs/user/RESTORE_AND_RECOVERY.md) · [DEVELOPMENT_SETUP.md](docs/developer/DEVELOPMENT_SETUP.md) · [TEST_STRATEGY.md](docs/testing/TEST_STRATEGY.md) · [COMPATIBILITY_TESTING.md](docs/testing/COMPATIBILITY_TESTING.md) |
+
+---
+
+## Roadmap — What's Next
+
+- [ ] Execute `scripts/verify_gnome_vm.sh --i-am-in-a-disposable-vm` on a real GNOME Wayland VM
+- [ ] Visual & accessibility testing of the GTK4/Libadwaita GUI (`deskchronicle-gui`)
+- [ ] Clean-chroot build verification for `packaging/PKGBUILD` + evaluate `.deb`/`.rpm`
+- [ ] Live VM testing for KDE Plasma 6, Xfce, Hyprland, Sway, Niri, i3, and Cinnamon
+- [ ] Optional `gpg`/`age` encryption wrapper for `.dstate` profiles (no custom crypto)
 
 ---
 
 ## Contributing & License
 
-Contributions, bug reports, security reviews, and new desktop adapters are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SUPPORT.md](SUPPORT.md) to get started.
+Pull requests, bug reports, security reviews, and live VM compatibility reports are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SUPPORT.md](SUPPORT.md).
 
-Licensed under the **MIT License** — see [LICENSE](LICENSE).
+<div align="center">
+
+Released under the **[MIT License](LICENSE)** · Copyright © 2026 Kanzariya Raj
+
+</div>
