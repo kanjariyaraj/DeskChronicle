@@ -18,10 +18,10 @@ htmlcov/
 # Local DeskChronicle runtime/user data (never commit backups or profiles)
 *.dstate
 *.dstate.enc
-.deskchronicle/
-snapshots/
-profiles/
-backups/
+/.deskchronicle/
+/snapshots/
+/profiles/
+/backups/
 
 # Secrets & local environment
 .env
