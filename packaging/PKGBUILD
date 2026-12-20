@@ -1,0 +1,32 @@
+# Template Arch Linux / CachyOS PKGBUILD — NOT YET BUILT OR TESTED IN CLEAN CHROOT
+pkgname=deskchronicle-git
+pkgver=0.1.0.dev0
+pkgrel=1
+pkgdesc="Local-first Linux desktop state, versioning, and recovery platform"
+arch=('any')
+url="https://github.com/kanjariyaraj/DeskChronicle"
+license=('MIT')
+depends=('python>=3.11')
+optdepends=(
+  'dconf: GNOME settings capture and restore'
+  'gtk4: optional GTK4/Libadwaita GUI'
+  'libadwaita: optional GTK4/Libadwaita GUI'
+  'python-gobject: optional GTK4/Libadwaita GUI'
+  'git: optional local text/manifest Git history mirror'
+)
+makedepends=('git' 'python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+source=("git+https://github.com/kanjariyaraj/DeskChronicle.git")
+sha256sums=('SKIP')
+
+build() {
+  cd DeskChronicle
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd DeskChronicle
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 packaging/io.github.kanjariyaraj.DeskChronicle.desktop \
+    "$pkgdir/usr/share/applications/io.github.kanjariyaraj.DeskChronicle.desktop"
+}

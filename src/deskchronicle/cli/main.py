@@ -112,9 +112,59 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     # storage
-    storage_parser = sub.add_parser("storage", help="Inspect and verify local storage.")
+    storage_parser = sub.add_parser("storage", help="Inspect, verify, and prune local storage.")
     storage_sub = storage_parser.add_subparsers(dest="storage_cmd", required=True)
     storage_sub.add_parser("check", help="Verify manifest and SHA-256 object integrity.")
+    storage_prune = storage_sub.add_parser(
+        "prune", help="Preview or apply snapshot retention pruning."
+    )
+    storage_prune.add_argument("--keep-last", type=int, default=10, help="Recent snapshots to keep.")
+    storage_prune.add_argument("--keep-tag", default="pinned", help="Protect snapshots with this tag.")
+    storage_prune.add_argument(
+        "--apply", action="store_true", help="Actually delete unkept snapshots and orphan objects."
+    )
+    storage_prune.add_argument(
+        "--yes", action="store_true", help="Confirm deletion non-interactively when --apply is set."
+    )
+
+    # profile (Phase 3)
+    profile_parser = sub.add_parser("profile", help="Export, inspect, and import .dstate profiles.")
+    profile_sub = profile_parser.add_subparsers(dest="profile_cmd", required=True)
+    p_export = profile_sub.add_parser("export", help="Export a snapshot to a .dstate archive.")
+    p_export.add_argument("snapshot_id", help="Snapshot ID.")
+    p_export.add_argument("--output", type=Path, required=True, help="Destination .dstate path.")
+    p_export.add_argument("--license", dest="license_id", default="", help="Optional SPDX license ID.")
+    p_export.add_argument("--note", default="", help="Optional provenance note.")
+    p_inspect = profile_sub.add_parser("inspect", help="Validate and inspect a .dstate archive.")
+    p_inspect.add_argument("archive", type=Path, help="Path to .dstate file.")
+    p_import = profile_sub.add_parser("import", help="Validate and import a .dstate archive.")
+    p_import.add_argument("archive", type=Path, help="Path to .dstate file.")
+
+    # drift (Phase 4)
+    drift_parser = sub.add_parser("drift", help="Compare live desktop state against a snapshot.")
+    drift_parser.add_argument("snapshot_id", help="Baseline snapshot ID.")
+    drift_parser.add_argument("--no-text", action="store_true", help="Omit unified text diffs.")
+
+    # history (Phase 4)
+    history_parser = sub.add_parser("history", help="Optional local Git history mirror.")
+    history_sub = history_parser.add_subparsers(dest="history_cmd", required=True)
+    h_sync = history_sub.add_parser(
+        "sync-git", help="Mirror manifest and text configs into a local Git repo (no push)."
+    )
+    h_sync.add_argument("snapshot_id", help="Snapshot ID.")
+    h_sync.add_argument("--repo", type=Path, required=True, help="Local Git directory path.")
+
+    # migrate (Phase 7)
+    migrate_parser = sub.add_parser("migrate", help="Cross-desktop migration previews.")
+    migrate_sub = migrate_parser.add_subparsers(dest="migrate_cmd", required=True)
+    m_prev = migrate_sub.add_parser("preview", help="Preview semantic mappings to another DE.")
+    m_prev.add_argument("snapshot_id", help="Source snapshot ID.")
+    m_prev.add_argument("--target", required=True, help="Target DE family (e.g. kde, gnome, xfce).")
+
+    # system-snapshots (Phase 7)
+    sub.add_parser(
+        "system-snapshots", help="Read-only check for Snapper/Timeshift availability."
+    )
 
     return parser
 
@@ -296,6 +346,28 @@ def _cmd_recover(svc: DeskChronicleService, args: argparse.Namespace) -> int:
 
 
 def _cmd_storage(svc: DeskChronicleService, args: argparse.Namespace) -> int:
+    if args.storage_cmd == "prune":
+        if args.apply and not args.yes and not _confirm_action(
+            f"Prune unkept snapshots (keep last {args.keep_last}, tag={args.keep_tag!r})?"
+        ):
+            print("Prune cancelled. Nothing was deleted.", file=sys.stderr)
+            return 2
+        result = svc.prune_storage(
+            keep_last=args.keep_last,
+            keep_tag=args.keep_tag,
+            apply_changes=args.apply,
+        )
+        if args.json_output:
+            _print_json(result)
+            return 0
+        mode = "DRY-RUN" if result["dry_run"] else "APPLIED"
+        print(f"Retention Prune ({mode}): keep={len(result['snapshots_kept'])} delete={len(result['snapshots_to_delete'])}")
+        print(
+            f"  orphan_objects={result['orphan_objects_count']} "
+            f"estimated_reclaim={result['estimated_reclaim_bytes']} B"
+        )
+        return 0
+
     result = svc.store.verify_integrity()
     if args.json_output:
         _print_json(result)
@@ -310,6 +382,97 @@ def _cmd_storage(svc: DeskChronicleService, args: argparse.Namespace) -> int:
     for err in result["errors"]:
         print(f"  ERROR: {err}")
     return 0 if result["ok"] else 1
+
+
+def _cmd_profile(svc: DeskChronicleService, args: argparse.Namespace) -> int:
+    if args.profile_cmd == "export":
+        res = svc.export_profile(
+            args.snapshot_id,
+            args.output,
+            license_id=args.license_id,
+            provenance_note=args.note,
+        )
+        if args.json_output:
+            _print_json(res)
+            return 0
+        print(f"Exported profile: {res['output_path']} ({res['archive_bytes']} B)")
+        print(f"  sha256: {res['archive_sha256']} | objects: {res['objects_exported']}")
+        if res["secret_warnings_count"]:
+            print(f"  WARNING: {res['secret_warnings_count']} potential secret warning(s). Review before sharing.")
+        return 0
+
+    if args.profile_cmd == "inspect":
+        res = svc.inspect_profile(args.archive)
+        if args.json_output:
+            _print_json(res)
+            return 0
+        print(f"Profile valid: {res['snapshot_name']} ({res['snapshot_id']})")
+        print(f"  format_version={res['format_version']} objects_verified={res['objects_verified']}")
+        print(f"  components: {', '.join(res['components'])}")
+        for hint in res["target_compatibility"]["hints"]:
+            print(f"  HINT: {hint}")
+        return 0
+
+    res = svc.import_profile(args.archive)
+    if args.json_output:
+        _print_json(res)
+        return 0
+    print(f"Imported profile snapshot: {res['snapshot_id']} ({res['snapshot_name']})")
+    print(f"  objects={res['objects_imported']} | {res['note']}")
+    return 0
+
+
+def _cmd_drift(svc: DeskChronicleService, args: argparse.Namespace) -> int:
+    result = svc.detect_drift(args.snapshot_id, include_text_diff=not args.no_text)
+    if args.json_output:
+        _print_json(result.to_dict())
+        return 0
+    print(f"Drift: {result.old_snapshot_id} -> live")
+    for comp in result.components:
+        print(f"  [{comp.change}] {comp.component_id} (unchanged: {comp.unchanged_count})")
+        for d in comp.item_diffs:
+            print(f"    {d.change.upper()}: {d.key}")
+            if d.unified_diff:
+                for line in d.unified_diff.splitlines():
+                    print(f"      {line}")
+    return 0
+
+
+def _cmd_history(svc: DeskChronicleService, args: argparse.Namespace) -> int:
+    res = svc.mirror_to_git(args.snapshot_id, args.repo)
+    if args.json_output:
+        _print_json(res)
+        return 0
+    print(f"Mirrored {res['snapshot_id']} -> {res['repo_dir']} (commit {res['commit']}, local only)")
+    print(f"  mirrored_items={res['mirrored_items']} skipped={len(res['skipped_items'])}")
+    return 0
+
+
+def _cmd_migrate(svc: DeskChronicleService, args: argparse.Namespace) -> int:
+    res = svc.migration_preview(args.snapshot_id, args.target)
+    if args.json_output:
+        _print_json(res)
+        return 0
+    print(f"Migration Preview: {res['source_desktop']} -> {res['target_desktop']} (read-only)")
+    for m in res["mappings"]:
+        print(f"  [{m['confidence']}] {m['source_key']} -> {m['target_key']} = {m['suggested_value']}")
+    for s in res["skipped"]:
+        print(f"  [skipped] {s['component_id']} — {s['reason']}")
+    print(f"Note: {res['note']}")
+    return 0
+
+
+def _cmd_system_snapshots(svc: DeskChronicleService, as_json: bool) -> int:
+    res = svc.system_snapshots()
+    if as_json:
+        _print_json(res)
+        return 0
+    for name in ("snapper", "timeshift"):
+        info = res[name]
+        state = f"installed ({info['path']})" if info["installed"] else "not installed"
+        print(f"{name}: {state}")
+        print(f"  note: {info['note']}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -333,6 +496,16 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_recover(svc, args)
         if args.command == "storage":
             return _cmd_storage(svc, args)
+        if args.command == "profile":
+            return _cmd_profile(svc, args)
+        if args.command == "drift":
+            return _cmd_drift(svc, args)
+        if args.command == "history":
+            return _cmd_history(svc, args)
+        if args.command == "migrate":
+            return _cmd_migrate(svc, args)
+        if args.command == "system-snapshots":
+            return _cmd_system_snapshots(svc, args.json_output)
         parser.error(f"Unknown command: {args.command}")
     except DeskChronicleError as exc:
         if args.json_output:

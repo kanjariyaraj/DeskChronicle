@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=DeskChronicle
+Comment=Local-first Linux desktop state, versioning, and recovery
+Exec=deskchronicle-gui
+Icon=document-open-recent
+Terminal=false
+Categories=System;Utility;Settings;
+Keywords=backup;desktop;snapshot;restore;dconf;recovery;

@@ -3,14 +3,27 @@
 from __future__ import annotations
 
 import secrets
+import tempfile
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from deskchronicle import SCHEMA_VERSION
 from deskchronicle.adapters.base import DesktopAdapter
+from deskchronicle.adapters.compositors import (
+    CinnamonAdapter,
+    HyprlandAdapter,
+    I3Adapter,
+    NiriAdapter,
+    SwayAdapter,
+)
 from deskchronicle.adapters.gnome import GnomeAdapter
+from deskchronicle.adapters.kde import KdePlasmaAdapter
 from deskchronicle.adapters.xdg import GenericXdgAdapter
+from deskchronicle.adapters.xfce import XfceAdapter
 from deskchronicle.application.diff import diff_snapshots
+from deskchronicle.application.maintenance import plan_retention_prune
+from deskchronicle.application.migration import preview_migration
 from deskchronicle.domain.models import (
     AdapterCapabilityReport,
     EnvironmentInfo,
@@ -31,7 +44,10 @@ from deskchronicle.domain.models import (
     utc_now_iso,
 )
 from deskchronicle.platform.detect import detect_environment
+from deskchronicle.platform.system_snapshots import detect_system_snapshot_tools
+from deskchronicle.profiles.archive import export_profile, import_profile, inspect_profile
 from deskchronicle.security.process import SafeRunner, SubprocessRunner
+from deskchronicle.storage.git_history import mirror_snapshot_to_git
 from deskchronicle.storage.store import LocalStore
 
 
@@ -63,6 +79,13 @@ class DeskChronicleService:
             self.adapters = [
                 GenericXdgAdapter(home_dir=self.home_dir),
                 GnomeAdapter(home_dir=self.home_dir, runner=self.runner),
+                KdePlasmaAdapter(home_dir=self.home_dir),
+                XfceAdapter(home_dir=self.home_dir),
+                HyprlandAdapter(home_dir=self.home_dir),
+                SwayAdapter(home_dir=self.home_dir),
+                NiriAdapter(home_dir=self.home_dir),
+                I3Adapter(home_dir=self.home_dir),
+                CinnamonAdapter(home_dir=self.home_dir),
             ]
         self._adapters_by_id: dict[str, DesktopAdapter] = {
             a.adapter_id: a for a in self.adapters
@@ -524,3 +547,93 @@ class DeskChronicleService:
             )
         plan = self.plan_restore(tx.checkpoint_snapshot_id)
         return self.apply_restore_plan(plan.plan_id, create_checkpoint=True)
+
+    # Phase 3: Portable .dstate profile archives
+    def export_profile(
+        self,
+        snapshot_id: str,
+        output_path: Path,
+        *,
+        license_id: str = "",
+        provenance_note: str = "",
+    ) -> dict[str, Any]:
+        return export_profile(
+            self.store,
+            snapshot_id,
+            output_path,
+            license_id=license_id,
+            provenance_note=provenance_note,
+        )
+
+    def inspect_profile(self, archive_path: Path) -> dict[str, Any]:
+        return inspect_profile(archive_path, target_env=self.detect())
+
+    def import_profile(self, archive_path: Path) -> dict[str, Any]:
+        return import_profile(self.store, archive_path, target_env=self.detect())
+
+    # Phase 4: Optional Git history mirror, retention prune, and read-only live drift
+    def mirror_to_git(self, snapshot_id: str, repo_dir: Path) -> dict[str, Any]:
+        return mirror_snapshot_to_git(
+            self.store, snapshot_id, repo_dir, runner=self.runner
+        )
+
+    def prune_storage(
+        self,
+        *,
+        keep_last: int = 10,
+        keep_tag: str = "pinned",
+        apply_changes: bool = False,
+    ) -> dict[str, Any]:
+        return plan_retention_prune(
+            self.store,
+            keep_last=keep_last,
+            keep_tag=keep_tag,
+            apply_changes=apply_changes,
+        )
+
+    def detect_drift(
+        self,
+        snapshot_id: str,
+        *,
+        include_text_diff: bool = True,
+    ) -> SnapshotDiff:
+        """Compare a saved snapshot against the live desktop without saving a new snapshot."""
+        baseline = self.store.load_snapshot(snapshot_id)
+        env = self.detect()
+        with tempfile.TemporaryDirectory(prefix="dc-drift-") as tmp:
+            temp_store = LocalStore(Path(tmp) / "store")
+            live_components: list[SnapshotComponent] = []
+            for adapter in self.adapters:
+                if not adapter.detect(env):
+                    continue
+                comps, _ = adapter.capture(env, temp_store)
+                live_components.extend(comps)
+            live_snap = Snapshot(
+                schema_version=SCHEMA_VERSION,
+                snapshot_id="live",
+                name="live-desktop",
+                note="Ephemeral read-only capture for drift check",
+                kind="live",
+                created_at=utc_now_iso(),
+                environment=env,
+                components=tuple(live_components),
+            )
+            # Copy baseline referenced objects into ephemeral temp store view via small helper
+            for comp in baseline.components:
+                for item in comp.items:
+                    if not temp_store.has_object(item.sha256) and self.store.has_object(item.sha256):
+                        temp_store.put_object(self.store.get_object(item.sha256, verify=True))
+            return diff_snapshots(
+                temp_store,
+                baseline,
+                live_snap,
+                include_text_diff=include_text_diff,
+            )
+
+    # Phase 7: Cross-DE migration preview & system snapshot tool awareness
+    def migration_preview(self, snapshot_id: str, target_desktop: str) -> dict[str, Any]:
+        snapshot = self.store.load_snapshot(snapshot_id)
+        return preview_migration(self.store, snapshot, target_desktop)
+
+    def system_snapshots(self) -> dict[str, Any]:
+        return detect_system_snapshot_tools()
