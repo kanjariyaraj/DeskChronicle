@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local DeskChronicle runtime/user data (never commit backups or profiles)
+*.dstate
+*.dstate.enc
+.deskchronicle/
+snapshots/
+profiles/
+backups/
+
+# Secrets & local environment
+.env
+.env.*
+*.pem
+*.key
+*.gpg
+id_rsa*
+id_ed25519*
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
