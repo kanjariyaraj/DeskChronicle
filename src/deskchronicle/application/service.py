@@ -52,7 +52,13 @@ from deskchronicle.storage.store import LocalStore
 
 
 def _make_id(prefix: str) -> str:
-    stamp = utc_now_iso().replace(":", "").replace("-", "").replace("+0000", "Z")
+    stamp = (
+        utc_now_iso()
+        .replace(":", "")
+        .replace("-", "")
+        .replace(".", "")
+        .replace("+0000", "Z")
+    )
     token = secrets.token_hex(3)
     return f"{prefix}-{stamp}-{token}"
 

@@ -68,8 +68,8 @@ class TransactionStatus(StrEnum):
 
 
 def utc_now_iso() -> str:
-    """Return current UTC timestamp in ISO-8601 format."""
-    return datetime.now(tz=UTC).isoformat(timespec="seconds")
+    """Return current UTC timestamp in ISO-8601 format with microsecond precision."""
+    return datetime.now(tz=UTC).isoformat(timespec="microseconds")
 
 
 @dataclass(frozen=True)
